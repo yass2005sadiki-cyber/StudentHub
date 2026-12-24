@@ -1,0 +1,46 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: studenthub-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: studenthub
+      MYSQL_USER: studenthub_app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    ports:
+      - "3307:3306"
+    volumes:
+      - studenthub_mysql_data:/var/lib/mysql
+
+  mongodb:
+    image: mongo:8.0
+    container_name: studenthub-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+    ports:
+      - "27018:27017"
+    volumes:
+      - studenthub_mongo_data:/data/db
+
+  neo4j:
+    image: neo4j:5-enterprise
+    container_name: studenthub-neo4j
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD}
+      NEO4J_ACCEPT_LICENSE_AGREEMENT: "eval"
+      NEO4J_server_memory_heap_initial__size: 512m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 512m
+    ports:
+      - "7478:7474"
+      - "7691:7687"
+    volumes:
+      - studenthub_neo4j_data:/data
+volumes:
+  studenthub_mysql_data:
+  studenthub_mongo_data:
+  studenthub_neo4j_data:

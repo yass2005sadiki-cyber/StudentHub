@@ -1,0 +1,44 @@
+
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Expo / React Native
+.expo/
+.expo-shared/
+web-build/
+
+# Build files
+dist/
+build/
+coverage/
+
+# Logs
+*.log
+npm-debug.log*
+
+# IDE
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Database backups and local database files
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.bak
+
+# Certificates and private keys
+*.pem
+*.key
+*.p12
+*.pfx
