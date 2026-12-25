@@ -1,5 +1,9 @@
 
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
+if (Buffer.byteLength(process.env.JWT_SECRET || '') < 32) {
+    throw new Error('JWT_SECRET absent ou trop court');
+}
+const { authenticate, deny } = require('./middleware/authMiddleware');
 const neo4jRoutes = require('./routes/neo4jRoutes');
 const express = require('express');
 const cors = require('cors');
@@ -10,13 +14,16 @@ const { driver, connectNeo4j } = require('./config/neo4j');
 const announcementsRoutes = require('./routes/announcementsRoutes');
 const app = express();
 
-app.use('/api/neo4j', neo4jRoutes);
-app.use('/api/students', studentsRoutes);
 app.use(cors());
-app.use(express.json());
-app.use('/api/students', studentsRoutes);
-app.use('/api/announcements', announcementsRoutes);
-app.use('/api/neo4j', neo4jRoutes);
+app.use(express.json({ limit: '16kb' }));
+app.use('/api', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+});
+app.use('/api/auth', require('./routes/authRoutes'));
+app.use('/api/students', authenticate, studentsRoutes);
+app.use('/api/announcements', authenticate, deny, announcementsRoutes);
+app.use('/api/neo4j', authenticate, deny, neo4jRoutes);
 app.get('/', (req, res) => {
     res.json({
         message: 'StudentHub API is running'
@@ -25,13 +32,14 @@ app.get('/', (req, res) => {
 
 app.get('/api/health', (req, res) => {
     res.json({
-        status: 'OK',
-        databases: {
-            mysql: 'Connected',
-            mongodb: 'Connected',
-            neo4j: 'Connected'
-        }
+        status: 'OK'
     });
+});
+
+app.use((req, res) => res.status(404).json({ success: false, message: 'Route inconnue' }));
+app.use((err, req, res, next) => {
+    const status = [400, 413, 415].includes(err.status) ? err.status : 500;
+    res.status(status).json({ success: false, message: status === 500 ? 'Erreur interne' : 'Requête invalide' });
 });
 
 async function startServer() {
@@ -53,7 +61,7 @@ async function startServer() {
         });
 
     } catch (error) {
-        console.error('Database connection error:', error.message);
+        console.error('Database connection error:');
 
         await mysqlPool.end().catch(() => {});
         await driver.close().catch(() => {});
@@ -62,4 +70,5 @@ async function startServer() {
     }
 }
 
-startServer();
+if (require.main === module) startServer();
+module.exports = app;

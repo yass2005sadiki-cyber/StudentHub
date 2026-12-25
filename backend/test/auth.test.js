@@ -1,0 +1,64 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const random = () => require('node:crypto').randomBytes(32).toString('hex');
+process.env.JWT_SECRET = random();
+process.env.JWT_EXPIRES_IN = '24h';
+process.env.NEO4J_URI = 'bolt://localhost';
+process.env.MONGO_HOST = 'localhost';
+process.env.MONGO_PORT = '27018';
+process.env.NEO4J_USER = process.env.NEO4J_PASSWORD = random();
+const jwt = require('jsonwebtoken');
+const app = require('../server');
+const pool = require('../config/mysql');
+
+test('HTTP login, isolation, erreurs et quota', async t => {
+    const password = random();
+    const student = { id: '1', email: 'test@example.org' };
+    const hash = await require('bcryptjs').hash(password, 4);
+    t.mock.method(pool, 'execute', async (sql, args) => {
+        if (sql.includes('password_hash')) {
+            return [args[0] === student.email ? [{ ...student, password_hash: hash }] : []];
+        }
+        if (sql.includes('FROM students')) return [[student]];
+        return [[]];
+    });
+    const server = app.listen(0, '127.0.0.1');
+    t.after(() => server.close());
+    await require('node:events').once(server, 'listening');
+    async function request(path, status, token, body) {
+        const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/' + path, {
+            method: body ? 'POST' : 'GET',
+            headers: { 'Content-Type': 'application/json', Authorization: token ? 'Bearer ' + token : '' },
+            body: JSON.stringify(body)
+        });
+        assert.equal(response.status, status, path);
+        const json = await response.json();
+        assert.ok(!JSON.stringify(json).includes('password_hash'));
+        return json;
+    }
+    const login = (status, body) => request('auth/login', status, null, body);
+    const { email } = student;
+    await login(400, { email: {}, password });
+    await login(400, { email, password: 'é'.repeat(37) });
+    await login(401, { email, password: random() });
+    await login(401, { email: 'unknown@example.org', password });
+    const { token } = await login(200, { email, password });
+    await request('auth/me', 200, token);
+    await request('students/1', 200, token);
+    await request('students/2', 403, token);
+    await request('students/x', 400, token);
+    await request('students', 403, token);
+    await request('unknown', 404);
+    for (const path of ['auth/me', 'students', 'announcements', 'neo4j/students/graph']) {
+        await request(path, 401);
+    }
+    const claims = { sub: '1', role: 'student' };
+    for (const options of [{}, { expiresIn: -1 }, { expiresIn: 60, algorithm: 'HS384' }]) {
+        await request('auth/me', 401, jwt.sign(claims, process.env.JWT_SECRET, options));
+    }
+    await request('auth/me', 401, jwt.sign(claims, random(), { expiresIn: 60 }));
+    for (let i = 0; i < 5; i++) await login(400, {});
+    await login(429, {});
+    pool.execute.mock.mockImplementation(async () => { throw new Error(); });
+    await request('auth/me', 500, token);
+});

@@ -9,7 +9,9 @@ const pool = mysql.createPool({
     waitForConnections: true,
     connectionLimit: 10,
     queueLimit: 0,
-    allowPublicKeyRetrieval: true
+    supportBigNumbers: true,
+    bigNumberStrings: true,
+    dateStrings: true
 });
 
 module.exports = pool;
