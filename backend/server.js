@@ -21,6 +21,7 @@ app.use('/api', (req, res, next) => {
     next();
 });
 app.use('/api/auth', require('./routes/authRoutes'));
+app.use('/api', require('./routes/academicRoutes'));
 app.use('/api/students', authenticate, studentsRoutes);
 app.use('/api/announcements', authenticate, deny, announcementsRoutes);
 app.use('/api/neo4j', authenticate, deny, neo4jRoutes);
