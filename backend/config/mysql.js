@@ -1,4 +1,3 @@
-
 const mysql = require('mysql2/promise');
 
 const pool = mysql.createPool({
@@ -9,7 +8,8 @@ const pool = mysql.createPool({
     database: process.env.MYSQL_DATABASE,
     waitForConnections: true,
     connectionLimit: 10,
-    queueLimit: 0
+    queueLimit: 0,
+    allowPublicKeyRetrieval: true
 });
 
 module.exports = pool;
