@@ -3,7 +3,7 @@ require('dotenv').config({ quiet: true });
 if (Buffer.byteLength(process.env.JWT_SECRET || '') < 32) {
     throw new Error('JWT_SECRET absent ou trop court');
 }
-const { authenticate, deny } = require('./middleware/authMiddleware');
+const { authenticate } = require('./middleware/authMiddleware');
 const neo4jRoutes = require('./routes/neo4jRoutes');
 const express = require('express');
 const cors = require('cors');
@@ -25,7 +25,7 @@ app.use('/api', require('./routes/academicRoutes'));
 app.use('/api/students', authenticate, studentsRoutes);
 app.use('/api/announcements', authenticate, announcementsRoutes);
 app.use('/api/notifications', authenticate, require('./routes/notificationsRoutes'));
-app.use('/api/neo4j', authenticate, deny, neo4jRoutes);
+app.use('/api/neo4j', authenticate, neo4jRoutes);
 app.get('/', (req, res) => {
     res.json({
         message: 'StudentHub API is running'

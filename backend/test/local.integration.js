@@ -26,7 +26,7 @@ test('Bases locales StudentHub', async t => {
             body: JSON.stringify({ email: student.email, password: random() })
         });
         assert.equal(login.status, 401);
-        for (const path of ['auth/me', 'grades', 'absences', 'timetable', 'announcements', 'notifications']) {
+        for (const path of ['auth/me', 'grades', 'absences', 'timetable', 'announcements', 'notifications', 'neo4j/students/graph']) {
             const response = await fetch(base + path, { headers: { Authorization: 'Bearer ' + token } });
             assert.equal(response.status, 200, path);
             const { data, count } = await response.json();
@@ -38,6 +38,10 @@ test('Bases locales StudentHub', async t => {
                 });
                 assert.equal(detail.status, 200);
                 assert.equal((await detail.json()).data.active, true);
+            }
+            if (path.startsWith('neo4j')) {
+                assert.ok(data.every(row => typeof row.related.id === 'string' && !('email' in row.related)));
+                console.log(data.map(row => row.relationship));
             }
             console.log(path, response.status, count ?? '');
         }
