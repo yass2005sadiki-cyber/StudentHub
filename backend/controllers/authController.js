@@ -2,6 +2,9 @@ const pool = require('../config/mysql');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
+// Garder un coût bcrypt comparable pour les comptes inconnus ou non initialisés.
+const dummyHash = bcrypt.hash(require('node:crypto').randomBytes(32).toString('hex'), 12);
+
 const login = async (req, res) => {
     try {
         const { email, password } = req.body || {};
@@ -31,22 +34,10 @@ const login = async (req, res) => {
             [email.trim()]
         );
 
-        if (!rows.length || !/^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(rows[0].password_hash)) {
-            return res.status(401).json({
-                success: false,
-                message: 'Email ou mot de passe incorrect'
-            });
-        }
-
         const student = rows[0];
-
-        // 3. Vérification du mot de passe
-        const isValidPassword = await bcrypt.compare(
-            password,
-            student.password_hash
-        );
-
-        if (!isValidPassword) {
+        const initialized = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(student?.password_hash);
+        const valid = await bcrypt.compare(password, initialized ? student.password_hash : await dummyHash);
+        if (!initialized || !valid) {
             return res.status(401).json({
                 success: false,
                 message: 'Email ou mot de passe incorrect'
@@ -81,9 +72,7 @@ const login = async (req, res) => {
             }
         });
 
-    } catch (error) {
-
-
+    } catch {
         return res.status(500).json({
             success: false,
             message: 'Erreur interne du serveur'

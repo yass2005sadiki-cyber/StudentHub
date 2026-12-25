@@ -50,9 +50,10 @@ test('HTTP login, isolation, erreurs et quota', async t => {
     await request('students/x', 400, token);
     await request('students', 403, token);
     await request('unknown', 404);
-    for (const path of ['auth/me', 'students', 'announcements', 'neo4j/students/graph']) {
+    for (const path of ['auth/me', 'students', 'grades', 'absences', 'timetable', 'notifications', 'announcements', 'neo4j/students/graph']) {
         await request(path, 401);
     }
+    await request('auth/me', 403, jwt.sign({ sub: '1', role: 'other' }, process.env.JWT_SECRET, { expiresIn: 60 }));
     const claims = { sub: '1', role: 'student' };
     for (const options of [{}, { expiresIn: -1 }, { expiresIn: 60, algorithm: 'HS384' }]) {
         await request('auth/me', 401, jwt.sign(claims, process.env.JWT_SECRET, options));
@@ -77,5 +78,7 @@ test('HTTP login, isolation, erreurs et quota', async t => {
     await patch(new (require('mongodb').ObjectId)(), 404, true);
     for (const read of [true, false]) assert.equal((await patch(id, 200, read)).data.read, read);
     pool.execute.mock.mockImplementation(async () => { throw new Error(); });
-    await request('auth/me', 500, token);
+    for (const path of ['auth/me', 'grades', 'absences', 'timetable', 'notifications', 'announcements', 'neo4j/students/graph']) {
+        await request(path, 500, token);
+    }
 });

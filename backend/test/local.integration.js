@@ -26,12 +26,21 @@ test('Bases locales StudentHub', async t => {
             body: JSON.stringify({ email: student.email, password: random() })
         });
         assert.equal(login.status, 401);
+        const [enrollments] = await pool.execute(
+            'SELECT id, module_id FROM enrollments WHERE student_id = CAST(? AS SIGNED)', [student.id]
+        );
         for (const path of ['auth/me', 'grades', 'absences', 'timetable', 'announcements', 'notifications', 'neo4j/students/graph']) {
             const response = await fetch(base + path, { headers: { Authorization: 'Bearer ' + token } });
             assert.equal(response.status, 200, path);
             const { data, count } = await response.json();
             assert.ok(!JSON.stringify(data).includes('password_hash'));
             if (path === 'auth/me') assert.ok(data.id === student.id && Array.isArray(data.modules));
+            if (path === 'grades' || path === 'absences') {
+                assert.ok(data.every(row => enrollments.some(e => e.id === row.enrollment_id)));
+            }
+            if (path === 'timetable') {
+                assert.ok(data.every(row => enrollments.some(e => e.module_id === row.module_id)));
+            }
             if (path === 'announcements' && count) {
                 const detail = await fetch(base + path + '/' + data[0]._id, {
                     headers: { Authorization: 'Bearer ' + token }
