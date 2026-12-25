@@ -10,6 +10,9 @@ const jwt = require('jsonwebtoken');
 
 test('Bases locales StudentHub', async t => {
     t.after(async () => { await pool.end(); await driver.close(); });
+    const mongo = require('../config/mongodb');
+    t.after(() => mongo.closeMongoDB());
+    await mongo.connectMongoDB();
     const [students] = await pool.query('SELECT id, email FROM students ORDER BY id LIMIT 2');
     assert.equal(students.length, 2);
     const server = app.listen(0, '127.0.0.1');
@@ -23,12 +26,19 @@ test('Bases locales StudentHub', async t => {
             body: JSON.stringify({ email: student.email, password: random() })
         });
         assert.equal(login.status, 401);
-        for (const path of ['auth/me', 'grades', 'absences', 'timetable']) {
+        for (const path of ['auth/me', 'grades', 'absences', 'timetable', 'announcements', 'notifications']) {
             const response = await fetch(base + path, { headers: { Authorization: 'Bearer ' + token } });
             assert.equal(response.status, 200, path);
             const { data, count } = await response.json();
             assert.ok(!JSON.stringify(data).includes('password_hash'));
             if (path === 'auth/me') assert.ok(data.id === student.id && Array.isArray(data.modules));
+            if (path === 'announcements' && count) {
+                const detail = await fetch(base + path + '/' + data[0]._id, {
+                    headers: { Authorization: 'Bearer ' + token }
+                });
+                assert.equal(detail.status, 200);
+                assert.equal((await detail.json()).data.active, true);
+            }
             console.log(path, response.status, count ?? '');
         }
     }

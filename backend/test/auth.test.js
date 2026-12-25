@@ -8,6 +8,7 @@ process.env.MONGO_HOST = 'localhost';
 process.env.MONGO_PORT = '27018';
 process.env.NEO4J_USER = process.env.NEO4J_PASSWORD = random();
 const jwt = require('jsonwebtoken');
+const mongo = require('../config/mongodb');
 const app = require('../server');
 const pool = require('../config/mysql');
 
@@ -25,9 +26,9 @@ test('HTTP login, isolation, erreurs et quota', async t => {
     const server = app.listen(0, '127.0.0.1');
     t.after(() => server.close());
     await require('node:events').once(server, 'listening');
-    async function request(path, status, token, body) {
+    async function request(path, status, token, body, method) {
         const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/' + path, {
-            method: body ? 'POST' : 'GET',
+            method: method || (body ? 'POST' : 'GET'),
             headers: { 'Content-Type': 'application/json', Authorization: token ? 'Bearer ' + token : '' },
             body: JSON.stringify(body)
         });
@@ -59,6 +60,22 @@ test('HTTP login, isolation, erreurs et quota', async t => {
     await request('auth/me', 401, jwt.sign(claims, random(), { expiresIn: 60 }));
     for (let i = 0; i < 5; i++) await login(400, {});
     await login(429, {});
+    const id = new (require('mongodb').ObjectId)().toString();
+    t.mock.method(mongo, 'getMongoDB', () => ({ collection: () => ({
+        findOne: async () => null,
+        findOneAndUpdate: async (filter, update) => {
+            assert.equal(filter.studentId, '1');
+            return String(filter._id) === id ? update.$set : null;
+        }
+    }) }));
+    await request('announcements/x', 400, token);
+    await request('announcements/' + id, 404, token);
+    await request('announcements', 403, token, {});
+    await request('notifications?read=yes', 400, token);
+    const patch = (key, status, read) => request('notifications/' + key + '/read', status, token, { read }, 'PATCH');
+    await patch(id, 400, { $ne: null });
+    await patch(new (require('mongodb').ObjectId)(), 404, true);
+    for (const read of [true, false]) assert.equal((await patch(id, 200, read)).data.read, read);
     pool.execute.mock.mockImplementation(async () => { throw new Error(); });
     await request('auth/me', 500, token);
 });

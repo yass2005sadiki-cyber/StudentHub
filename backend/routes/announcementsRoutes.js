@@ -1,20 +1,9 @@
-
-
-const express = require('express');
-const router = express.Router();
-
-const {
-    getAllAnnouncements,
-    getAnnouncementById,
-    createAnnouncement,
-    updateAnnouncement,
-    deleteAnnouncement
-} = require('../controllers/announcementsController');
+const router = require('express').Router();
+const { getAllAnnouncements, getAnnouncementById } = require('../controllers/announcementsController');
+const { deny } = require('../middleware/authMiddleware');
 
 router.get('/', getAllAnnouncements);
 router.get('/:id', getAnnouncementById);
-router.post('/', createAnnouncement);
-router.put('/:id', updateAnnouncement);
-router.delete('/:id', deleteAnnouncement);
+router.use(deny);
 
 module.exports = router;
