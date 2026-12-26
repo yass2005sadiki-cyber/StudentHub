@@ -1,3 +1,4 @@
+const accounts = require('../services/accounts');
 const jwt = require('jsonwebtoken');
 const pool = require('../config/mysql');
 
@@ -5,7 +6,7 @@ function deny(req, res) {
     return res.status(403).json({ success: false, message: 'Accès interdit' });
 }
 
-async function authenticate(req, res, next) {
+async function identify(req, res, next) {
     const bearer = /^Bearer (\S+)$/i.exec(req.get('Authorization') || '');
     const unauthorized = () => res.status(401).json({ success: false, message: 'Authentification requise' });
     if (!bearer) return unauthorized();
@@ -20,15 +21,21 @@ async function authenticate(req, res, next) {
         !/^[1-9]\d{0,18}$/.test(claims.sub) || BigInt(claims.sub) > 9223372036854775807n) {
         return unauthorized();
     }
-    if (claims.role !== 'student') return deny(req, res);
-
+    if (!accounts.has(claims.role)) return deny(req, res);
+    const { fields, table } = accounts.get(claims.role);
     const [[student]] = await pool.execute(
-        'SELECT id, full_name, email, student_code, program_id, academic_year, created_at FROM students WHERE id = CAST(? AS SIGNED)',
+        `SELECT ${fields}, created_at FROM ${table} WHERE id = CAST(? AS SIGNED)`,
         [claims.sub]
     );
     if (!student || String(student.id) !== claims.sub) return unauthorized();
-    req.student = student;
+    req.role = claims.role;
+    req.account = student;
+    if (req.role === 'student') req.student = student;
     next();
+}
+
+function authenticate(req, res, next) {
+    return identify(req, res, () => req.role === 'student' ? next() : deny(req, res));
 }
 
 // Fenêtres fixes par adresse IP pour une instance Express.
@@ -53,4 +60,4 @@ function limitLogin(req, res, next) {
     next();
 }
 
-module.exports = { authenticate, deny, limitLogin };
+module.exports = { identify, authenticate, deny, limitLogin };

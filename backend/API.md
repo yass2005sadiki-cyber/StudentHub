@@ -44,7 +44,7 @@ Une justification de statut null ne compte dans aucune catégorie. Les durées a
 
 La collection notifications était vide. Contrat proposé pour un futur producteur interne, sans migration ni création automatique de documents ou d'index — _id ObjectId, studentId chaîne décimale MySQL, title et content chaînes, createdAt Date BSON, read booléen. Aucun envoi push.
 
-Erreurs JSON de forme `{"success":false,"message":"Accès interdit"}`. 400 pour saisie ou JSON invalide, 401 pour identifiants ou jeton refusés, 403 pour rôle ou opération interdite, 404 pour ressource absente ou invisible, 413 au-delà de 16 Kio de JSON, 415 pour encodage non pris en charge, 429 avec Retry-After en secondes, 500 pour erreur interne. La liste de tous les étudiants et les écritures étudiants/annonces sont interdites aux étudiants. Aucun rôle administrateur disponible.
+Erreurs JSON de forme `{"success":false,"message":"Accès interdit"}`. 400 pour saisie ou JSON invalide, 401 pour identifiants ou jeton refusés, 403 pour rôle ou opération interdite, 404 pour ressource absente ou invisible, 413 au-delà de 16 Kio de JSON, 415 pour encodage non pris en charge, 429 avec Retry-After en secondes, 500 pour erreur interne. La liste de tous les étudiants et les écritures étudiants/annonces sont interdites aux étudiants. Les opérations du personnel sont séparées ci-dessous.
 
 ## Vérification
 
@@ -56,4 +56,31 @@ Erreurs JSON de forme `{"success":false,"message":"Accès interdit"}`. 400 pour 
 
 **Initialisation d'un compte de test.** Faire valider le code étudiant et l'environnement. Les valeurs historiques de STU001 et STU002 sont incompatibles avec bcrypt. Ne pas les convertir en mots de passe. Après accord, générer un mot de passe unique dans un gestionnaire, le lire par saisie masquée dans un utilitaire local sans historique ni arguments de commande. Calculer bcryptjs.hash avec coût 12, vérifier bcryptjs.compare en mémoire. Dans une transaction MySQL, verrouiller la ligne par student_code avec SELECT ... FOR UPDATE, vérifier l'identité et l'état non initialisé puis exécuter `UPDATE students SET password_hash = ? WHERE id = ? AND student_code = ?` avec paramètres liés. Exiger une seule ligne modifiée, vérifier le résultat en mémoire avant COMMIT, sinon ROLLBACK. Tester login puis me sans enregistrer les réponses. Transmettre le secret par canal privé et prévoir sa révocation. Aucun script d'initialisation automatique au démarrage.
 
-**Rotation.** Les sept paramètres de mot de passe des deux fichiers locaux réutilisent une même valeur courte, y compris pour les comptes privilégiés. Après validation, inventorier les comptes réels et consommateurs, préparer une sauvegarde protégée et un retour arrière. Créer une valeur longue aléatoire distincte par compte dans un coffre. Changer un compte à la fois via les outils d'administration du moteur, synchroniser les fichiers privés des consommateurs de ce compte, redémarrer les clients et vérifier les connexions et droits minimaux avant de révoquer l'ancien accès. Traiter les comptes administrateurs séparément. Modifier le fichier Compose seul ne renouvelle pas les comptes des volumes existants. Restreindre les ports de développement au poste lorsque possible. Ne versionner ni secrets, ni sauvegardes, ni environnements Postman.
+**Rotation.** Contrôler régulièrement la longueur et la séparation des secrets locaux. Après validation, inventorier les comptes réels et consommateurs, préparer une sauvegarde protégée et un retour arrière. Créer une valeur longue aléatoire distincte par compte dans un coffre. Changer un compte à la fois via les outils d'administration du moteur, synchroniser les fichiers privés des consommateurs de ce compte, redémarrer les clients et vérifier les connexions et droits minimaux avant de révoquer l'ancien accès. Traiter les comptes administrateurs séparément. Modifier le fichier Compose seul ne renouvelle pas les comptes des volumes existants. Restreindre les ports de développement au poste lorsque possible. Ne versionner ni secrets, ni sauvegardes, ni environnements Postman.
+
+## Enseignants et administrateur
+
+POST /auth/login accepte le champ role parmi student (défaut), teacher et admin. Exemple de corps pour un enseignant
+
+```json
+{"email":"enseignant@example.org","password":"<saisie>","role":"teacher"}
+```
+
+La réponse contient success, token, role et le profil sous la clé du rôle (teacher ou admin). GET /auth/me retourne success, role et data pour le personnel. Le serveur vérifie les identifiants dans la table du rôle demandé. Les routes réservées aux étudiants restent séparées. Les annonces actives sont lisibles par les trois rôles.
+
+Sous /api/staff, utiliser GET /<ressource> pour la liste, POST /<ressource> pour créer et PATCH /<ressource>/:id pour modifier certains champs. Succès en 201 ou 200 avec success et id. Aucune suppression. Les ID sont des chaînes décimales. Un enseignant accède uniquement aux données de ses modules et à son propre planning. Une écriture hors de ses inscriptions renvoie 404.
+
+| Ressource | Accès enseignant | Champs pour la création |
+| --- | --- | --- |
+| enrollments | Lecture | Lecture seule pour tous |
+| grades | Lecture et écriture | enrollment_id, grade (chaîne décimale), evaluation_type et evaluation_date facultatifs |
+| absences | Lecture et écriture | enrollment_id, absence_date, duration_hours (chaîne décimale), justified (booléen), justification facultative |
+| modules | Lecture | name, code, program_id, teacher_id |
+| timetable | Lecture | module_id, teacher_id, day_of_week (Monday à Saturday), start_time, end_time (HH:mm:ss), room facultatif |
+| students | Interdit | full_name, email, password, student_code, program_id, academic_year |
+| teachers | Interdit | full_name, email, password |
+| programs | Interdit | name, description facultative |
+
+L'administrateur peut lire, créer et modifier ces ressources sauf enrollments. Mot de passe uniquement à la création, minimum 12 caractères et maximum 72 octets. Dates YYYY-MM-DD. Une inscription liée à une note ou absence ne peut être remplacée. Modifier les deux heures ensemble. POST /staff/announcements publie pour tous les étudiants avec title et content, pour enseignant ou administrateur. Les écritures académiques concernent MySQL uniquement, sans synchronisation automatique Neo4j.
+
+Sur un autre environnement, appliquer staff.sql après accord puis provisionner les accès séparément. Sur le poste de développement, .env.staff contient les accès de test locaux en clair. Les transférer dans un coffre privé avant de retirer ce fichier du poste. Ne jamais le partager ou le versionner. Le test de lecture node --test test/staff.integration.js nécessite ce fichier.

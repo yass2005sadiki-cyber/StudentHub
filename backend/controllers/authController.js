@@ -1,3 +1,4 @@
+const accounts = require('../services/accounts');
 const pool = require('../config/mysql');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -7,11 +8,11 @@ const dummyHash = bcrypt.hash(require('node:crypto').randomBytes(32).toString('h
 
 const login = async (req, res) => {
     try {
-        const { email, password } = req.body || {};
+        const { email, password, role = 'student' } = req.body || {};
 
         // 1. Validation des champs
         if (
-            typeof email !== 'string' ||
+            !accounts.has(role) || typeof email !== 'string' ||
             typeof password !== 'string' ||
             email.trim().length > 150 ||
             !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
@@ -24,19 +25,17 @@ const login = async (req, res) => {
             });
         }
 
-        // 2. Recherche de l'étudiant
+        const { fields, table } = accounts.get(role);
         const [rows] = await pool.execute(
-            `SELECT id, full_name, email, password_hash,
-                    student_code, program_id, academic_year
-             FROM students
+            `SELECT ${fields}, password_hash FROM ${table}
              WHERE email = ?
              LIMIT 1`,
             [email.trim()]
         );
 
-        const student = rows[0];
-        const initialized = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(student?.password_hash);
-        const valid = await bcrypt.compare(password, initialized ? student.password_hash : await dummyHash);
+        const account = rows[0];
+        const initialized = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(account?.password_hash);
+        const valid = await bcrypt.compare(password, initialized ? account.password_hash : await dummyHash);
         if (!initialized || !valid) {
             return res.status(401).json({
                 success: false,
@@ -47,8 +46,8 @@ const login = async (req, res) => {
         // 4. Génération du token JWT
         const token = jwt.sign(
             {
-                sub: String(student.id),
-                role: 'student'
+                sub: String(account.id),
+                role
             },
             process.env.JWT_SECRET,
             {
@@ -62,14 +61,8 @@ const login = async (req, res) => {
             success: true,
             message: 'Connexion réussie',
             token,
-            student: {
-                id: student.id,
-                full_name: student.full_name,
-                email: student.email,
-                student_code: student.student_code,
-                program_id: student.program_id,
-                academic_year: student.academic_year
-            }
+            role,
+            [role]: Object.fromEntries(fields.split(', ').map(key => [key, account[key]]))
         });
 
     } catch {

@@ -77,6 +77,26 @@ test('HTTP login, isolation, erreurs et quota', async t => {
     await patch(id, 400, { $ne: null });
     await patch(new (require('mongodb').ObjectId)(), 404, true);
     for (const read of [true, false]) assert.equal((await patch(id, 200, read)).data.read, read);
+    await request('staff/modules', 403, token);
+    const staffToken = role => jwt.sign({ sub: '1', role }, process.env.JWT_SECRET, { expiresIn: 60 });
+    const teacher = staffToken('teacher');
+    const admin = staffToken('admin');
+    pool.execute.mock.mockImplementation(async (sql, values) => {
+        if (sql.startsWith('SELECT')) return [[student]];
+        if (sql.includes('grades')) {
+            assert.ok(sql.includes('m.teacher_id=CAST(? AS SIGNED)'));
+            if (values.at(-1) === '9') return [{ affectedRows: 0 }];
+        }
+        return [{ affectedRows: 1, insertId: 3 }];
+    });
+    await request('staff/students', 403, teacher, {});
+    await request('staff/grades', 400, teacher, { enrollment_id: '1', grade: {} });
+    await request('staff/grades', 201, teacher, { enrollment_id: '1', grade: '15.50' });
+    await request('staff/grades', 404, teacher, { enrollment_id: '9', grade: '15.50' });
+    await request('staff/grades/1', 400, teacher, { enrollment_id: '2' }, 'PATCH');
+    await request('staff/grades/1', 200, teacher, { grade: '12' }, 'PATCH');
+    await request('staff/programs', 201, admin, { name: 'Test' });
+    await request('staff/teachers/1', 400, admin, { password_hash: 'x' }, 'PATCH');
     pool.execute.mock.mockImplementation(async () => { throw new Error(); });
     for (const path of ['auth/me', 'grades', 'absences', 'timetable', 'notifications', 'announcements', 'neo4j/students/graph']) {
         await request(path, 500, token);
