@@ -1,19 +1,8 @@
+const router = require('express').Router();
+const { deny } = require('../middleware/authMiddleware');
+const { getStudentById } = require('../controllers/studentsController');
 
-const express = require('express');
-const router = express.Router();
-
-const {
-    getAllStudents,
-    getStudentById,
-    createStudent,
-    updateStudent,
-    deleteStudent
-} = require('../controllers/studentsController');
-
-router.get('/', getAllStudents);
 router.get('/:id', getStudentById);
-router.post('/', createStudent);
-router.put('/:id', updateStudent);
-router.delete('/:id', deleteStudent);
+router.use(deny);
 
 module.exports = router;

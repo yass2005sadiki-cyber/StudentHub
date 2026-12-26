@@ -27,4 +27,4 @@ function getMongoDB() {
     return database;
 }
 
-module.exports = { connectMongoDB, getMongoDB };
+module.exports = { connectMongoDB, getMongoDB, closeMongoDB: () => client.close() };
