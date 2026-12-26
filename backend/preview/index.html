@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StudentHub · Portail universitaire</title>
+<link rel="stylesheet" href="style.css"><script defer src="app.js"></script></head>
+<body>
+<main id="gate">
+<section class="poster">
+<div class="brand"><svg viewBox="0 0 44 44" width="40" aria-hidden="true"><rect width="44" height="44" rx="13" fill="#164c40"/><path d="M6 18l16-8 16 8-16 8zM12 23v7q10 7 20 0v-7l-10 5z" fill="#fff8e6"/><path d="M37 18v12" stroke="#ffb569" stroke-width="2"/></svg>StudentHub</div>
+<h1>Votre campus,<br><em>à portée de main.</em></h1>
+<img src="campus.svg" alt="">
+</section>
+<section class="panel">
+<form id="login">
+<small>PORTAIL UNIVERSITAIRE</small>
+<h2>Connexion</h2>
+<p>Choisissez votre espace pour continuer.</p>
+<div class="roles">
+<label><input type="radio" name="role" value="student" checked><span>Étudiant</span></label>
+<label><input type="radio" name="role" value="teacher"><span>Enseignant</span></label>
+<label><input type="radio" name="role" value="admin"><span>Admin</span></label>
+</div>
+<label>Adresse e-mail<input type="email" name="email" placeholder="nom@universite.ma" autocomplete="username" required maxlength="150"></label>
+<label>Mot de passe<div class="pass"><input name="password" type="password" placeholder="Votre mot de passe" autocomplete="current-password" required>
+<button type="button" id="eye" aria-label="Afficher le mot de passe"><svg width="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></label>
+<div id="error" role="alert"></div>
+<button class="primary">Se connecter <b>→</b></button>
+<footer><i></i> Serveur local <span id="health">Vérification…</span></footer>
+</form>
+</section></main>
+<main id="desk" hidden>
+<aside><div id="logo"></div><small id="roleName"></small><nav></nav><button id="logout">↩ Déconnexion</button></aside>
+<section class="work">
+<header><h2 id="title"></h2><button id="reload">↻ Actualiser</button></header>
+<div id="notice" role="status"></div><div id="view"></div>
+</section></main>
+<dialog><form id="editor"><h3></h3><div id="fields"></div><p>Après confirmation, cette action modifiera la base locale.</p><div id="warning" role="alert"></div><button type="button" id="cancel">Annuler</button> <button class="primary">Confirmer</button></form></dialog>
+</body></html>

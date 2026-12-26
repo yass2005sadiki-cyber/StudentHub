@@ -84,3 +84,9 @@ Sous /api/staff, utiliser GET /<ressource> pour la liste, POST /<ressource> pour
 L'administrateur peut lire, créer et modifier ces ressources sauf enrollments. Mot de passe uniquement à la création, minimum 12 caractères et maximum 72 octets. Dates YYYY-MM-DD. Une inscription liée à une note ou absence ne peut être remplacée. Modifier les deux heures ensemble. POST /staff/announcements publie pour tous les étudiants avec title et content, pour enseignant ou administrateur. Les écritures académiques concernent MySQL uniquement, sans synchronisation automatique Neo4j.
 
 Sur un autre environnement, appliquer staff.sql après accord puis provisionner les accès séparément. Sur le poste de développement, .env.staff contient les accès de test locaux en clair. Les transférer dans un coffre privé avant de retirer ce fichier du poste. Ne jamais le partager ou le versionner. Le test de lecture node --test test/staff.integration.js nécessite ce fichier.
+
+## Portail web de test local
+
+Depuis backend, lancer npm run preview avec les trois bases démarrées. Ouvrir http://127.0.0.1:5050/ sur le même poste. Ce processus démarre sa propre instance de l’API. Le frontend Expo reste indépendant.
+
+Choisir le rôle, puis saisir les accès du compte. Les identifiants du personnel sont dans le fichier privé .env.staff. Le navigateur conserve le jeton en mémoire jusqu’au rechargement ou à la déconnexion. Les écritures confirmées sont réelles et concernent les bases configurées dans .env. Les inscriptions restent en lecture seule. Le portail ne supprime aucune ligne. Arrêter le serveur dans son terminal avec Ctrl+C.

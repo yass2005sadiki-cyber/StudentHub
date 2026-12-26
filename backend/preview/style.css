@@ -1,0 +1,76 @@
+*{box-sizing:border-box}
+:root{font:16px "Segoe UI",Arial,sans-serif;color:#183b35;background:#fcfcf8;--green:#135849;--line:#dce4df}
+body,h1,h2,p{margin:0}
+[hidden]{display:none!important}
+#gate,#desk{display:grid;grid-template-columns:49% 1fr;min-height:100dvh}
+.poster{background:#e1f0e8;position:relative;overflow:hidden;padding:6vh 5vw}
+.brand,header,footer,.tools{display:flex;align-items:center;gap:12px}
+.brand{font-size:24px;letter-spacing:-1px;font-weight:750}
+h1{font:600 clamp(44px,4.6vw,85px)/1.05 Georgia,serif;letter-spacing:-.055em;margin-top:8vh;position:relative;z-index:1}
+em{font-weight:400;color:#26745e}
+.poster img{position:absolute;bottom:0;left:0;width:100%;height:min(61vh,40vw);object-fit:cover;object-position:center top}
+.panel{display:grid;place-items:center;padding:42px 7%}
+#login{width:min(100%,405px)}
+small{font-size:11px;letter-spacing:2px;font-weight:750;color:#377262}
+h2{font-size:clamp(30px,3vw,46px);letter-spacing:-1.6px}
+#login h2{margin:13px 0 8px}
+p,footer{color:#60716e;line-height:1.55}
+label{display:block;font-weight:600;font-size:14px;margin:21px 0 8px}
+.roles{display:flex;background:#eaf0eb;padding:5px;border-radius:13px;margin:30px 0}
+.roles label{flex:1;text-align:center;margin:0;position:relative}
+.roles span{display:block;padding:12px 2px;color:#566962;border-radius:9px}
+.roles input{position:absolute;inset:0;opacity:0;margin:0;height:100%;cursor:pointer}
+.roles input:checked+span{color:var(--green);background:white;box-shadow:0 1px 5px #183b3521}
+.roles input:focus-visible+span{outline:2px solid}
+input,select,textarea,button{font:inherit;color:inherit;border-radius:10px;border:1px solid #cedad3;padding:13px;background:white}
+input,select,textarea{width:100%;margin-top:9px;font-size:16px;font-weight:400;min-height:51px}
+input:focus,select:focus,textarea:focus{outline:2px solid #4d9179}
+.pass{position:relative}
+.pass input{padding-right:50px}
+#eye{position:absolute;right:4px;top:14px;padding:9px;border:none;color:#62736f;background:none;display:flex}
+button{cursor:pointer;font-size:14px;font-weight:600}
+button:hover{background:#e0eee6}
+.primary,nav .selected{background:var(--green);color:white;border-color:var(--green)}
+.primary:hover{background:#20735f}
+button:disabled{opacity:.6;cursor:wait}
+#login .primary{width:100%;height:54px;margin-top:22px;font-size:16px}
+b{font-size:21px;margin-left:12px}
+footer{margin-top:38px;justify-content:center;font-size:13px;gap:7px}
+i{border-radius:50%;background:#bd8842;width:8px;height:8px}
+.online i{background:#34a379}
+#error,#warning,#notice{color:#ad452b;font-size:14px;margin-top:12px}
+#desk{grid-template-columns:255px 1fr}
+aside{padding:32px 20px;background:#e7f1ea}
+aside small{display:block;margin:40px 12px 16px}
+nav button,#logout{display:block;text-align:left;width:100%;border:0;background:none;padding:12px 16px;margin-bottom:4px}
+#logout{margin-top:24px;border-top:1px solid #cbdcd1}
+.work{min-width:0;padding:5vw}
+header,.tools{justify-content:space-between;flex-wrap:wrap;margin-bottom:25px}
+.tools input{max-width:300px;margin:0}
+.card,.scroll,dialog{background:white;border:1px solid var(--line);border-radius:18px;padding:24px;margin:16px 0;overflow-wrap:anywhere}
+.scroll{overflow:auto;padding:0}
+table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left;font-size:14px}
+th,td{padding:15px;border-bottom:1px solid var(--line)}
+th{background:#edf4ee}
+td button{padding:7px 12px}
+.card h3{margin:0 0 12px}
+.card p{white-space:pre-wrap;margin:8px 0}
+.card strong{display:inline-block;min-width:160px;color:#235647}
+dialog{width:min(480px,95vw);max-height:90dvh;margin:auto}
+dialog::backdrop{background:#0b292797}
+dialog p{margin:18px 0;font-size:14px}
+@media(max-width:800px){
+#gate,#desk{display:block}
+.poster{height:160px;padding:22px}
+.poster img{width:250px;height:auto;left:auto;right:-42px}
+h1{font-size:25px;margin-top:18px}
+.brand{font-size:20px;gap:7px}.brand svg{width:32px}
+.panel{padding:32px 6%}
+aside{position:relative;padding:17px}
+aside small{margin:15px 0 6px}
+nav{display:flex;overflow:auto}
+nav button{white-space:nowrap}
+#logout{position:absolute;right:8px;top:12px;width:auto;margin:0;border:none}
+.roles{margin:20px 0}
+}
+@media(max-width:480px){.poster img{right:-52px;width:215px}.roles span{font-size:13px}.card strong{display:block}header button{padding:9px}}
