@@ -1,7 +1,7 @@
 export const base = (process.env.EXPO_PUBLIC_API_URL || "")
   .trim()
   .replace(/\/+$/, "");
-export const loginPath = process.env.EXPO_PUBLIC_LOGIN_PATH;
+export const loginPath = "/auth/login";
 export function shift(date, n) {
   const d = new Date(date);
   d.setDate(d.getDate() + n);
@@ -139,82 +139,122 @@ export function demo() {
     ],
   };
 }
-async function request(path, token, body) {
-  if (!/^https?:\/\/[^/]+/.test(base))
-    throw Error("Adresse API à configurer dans le fichier .env.");
-  const ctl = new AbortController(),
-    t = setTimeout(() => ctl.abort(), 10000);
+export const available = /^https:\/\/[^/]+/i.test(base);
+export const paths = {
+  grades: "/grades", absences: "/absences", timetable: "/timetable",
+  announcements: "/announcements", notifications: "/notifications"
+};
+
+async function request(path, token, body, method = body ? "POST" : "GET") {
+  if (!available) throw Error("Une adresse API HTTPS est nécessaire pour la connexion.");
+  if (!token && path !== loginPath) throw Error("Session absente.");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
   try {
-    const r = await fetch(base + path, {
-      signal: ctl.signal,
-      method: body ? "POST" : "GET",
+    const response = await fetch(base + path, {
+      method, signal: controller.signal, redirect: "error",
       headers: {
         Accept: "application/json",
-        ...(body ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: "Bearer " + token } : {}),
+        ...(body ? { "Content-Type": "application/json" } : {})
       },
-      body: body ? JSON.stringify(body) : undefined,
+      body: body ? JSON.stringify(body) : undefined
     });
-    if (!r.ok)
-      throw Error(
-        r.status === 401
-          ? "Connexion refusée ou session expirée."
-          : "Erreur du serveur (" + r.status + ").",
-      );
-    const json = await r.json();
-    if (json.success === false) throw Error("Requête refusée par le serveur.");
+    const json = await response.json().catch(() => null);
+    if (!response.ok || !json || json.success === false) {
+      const status = response.status;
+      const message = status === 401 ? (token ? "Session expirée." : "Identifiants refusés.")
+        : status === 429 ? "Trop de tentatives. Réessayez plus tard."
+        : status === 403 ? "Accès interdit."
+        : "Réponse du serveur incorrecte (" + status + ").";
+      throw Object.assign(Error(message), { status });
+    }
     return json.data ?? json;
   } catch (e) {
     if (e.name === "AbortError" || e instanceof TypeError)
-      throw Error("Serveur inaccessible. Vérifiez le Wi-Fi et l’adresse API.");
+      throw Error("Serveur inaccessible. Vérifiez le réseau et l’adresse API.");
     throw e;
   } finally {
-    clearTimeout(t);
+    clearTimeout(timer);
   }
 }
-export async function login(email, password) {
-  if (!loginPath)
-    throw Error("La connexion attend la route de Yassin. Utilisez la démo.");
-  if (!base.startsWith("https://"))
-    throw Error("Utilisez une adresse HTTPS pour la connexion étudiante.");
-  const r = await request(loginPath, null, { email, password });
-  if (!r.token || !r.user) throw Error("Réponse de connexion incomplète.");
+
+function profile(s) {
+  if (s?.id == null) throw Error("Profil étudiant incomplet.");
   return {
-    token: r.token,
-    user: {
-      ...r.user,
-      name: r.user.name || r.user.full_name || "Étudiant",
-      code: r.user.student_code || r.user.code,
-    },
+    id: String(s.id), name: s.full_name || "Étudiant",
+    email: s.email, code: s.student_code, programId: s.program_id,
+    program: s.program?.name, academicYear: s.academic_year
   };
 }
-export const paths = {
-  announcements: "/api/announcements",
-  grades: process.env.EXPO_PUBLIC_GRADES_PATH,
-  absences: process.env.EXPO_PUBLIC_ABSENCES_PATH,
-  timetable: process.env.EXPO_PUBLIC_TIMETABLE_PATH,
-  notifications: process.env.EXPO_PUBLIC_NOTIFICATIONS_PATH,
-};
-export async function load(session) {
-  const result = { user: session.user, issues: {} };
-  await Promise.all(
-    Object.entries(paths).map(async ([k, path]) => {
-      result[k] = [];
-      if (session.publicOnly && k !== "announcements") return;
-      if (!path) {
-        result.issues[k] = "Cette rubrique attend sa route API.";
-        return;
-      }
-      try {
-        const rows = await request(path, session.token);
-        if (!Array.isArray(rows)) throw Error("Format de réponse inattendu.");
-        result[k] = rows
-          .filter((x) => x && x.active !== false)
-          .map((x, i) => ({ ...x, id: String(x._id ?? x.id ?? i) }));
-      } catch (e) {
-        result.issues[k] = e.message;
-      }
-    }),
-  );
-  return result;
+
+export async function login(email, password) {
+  const r = await request(loginPath, null, { email: email.trim(), password });
+  if (!r.token || !r.student) throw Error("Réponse de connexion incomplète.");
+  return { token: r.token, user: profile(r.student) };
+}
+
+function numeric(value) {
+  if (value == null || String(value).trim() === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function normalize(type, rows) {
+  if (!Array.isArray(rows)) throw Error("Liste attendue.");
+  switch (type) {
+    case "grades":
+      return rows.map(x => ({
+        id: String(x.id), subject: x.name, score: numeric(x.grade),
+        evaluationType: x.evaluation_type, date: x.evaluation_date,
+        academicYear: x.academic_year
+      }));
+    case "absences":
+      return rows.flatMap(group => group.absences.map(x => {
+        const hours = numeric(x.duration_hours);
+        const status = numeric(x.justified);
+        return {
+          id: String(x.id), subject: group.name, date: x.absence_date,
+          minutes: hours == null ? null : Math.round(hours * 60),
+          justified: status === 1 ? true : status === 0 ? false : null,
+          justification: x.justification
+        };
+      }));
+    case "timetable":
+      return rows.map(x => ({
+        id: String(x.id), weekday: x.day_of_week, subject: x.name,
+        start: x.start_time.slice(0,5), end: x.end_time.slice(0,5),
+        teacher: x.teacher, room: x.room, academicYear: x.academic_year
+      }));
+    case "announcements":
+      return rows.filter(x => x.active !== false).map(x => ({
+        id: String(x._id), title: x.title, content: x.content, createdAt: x.createdAt
+      }));
+    case "notifications":
+      return rows.map(x => ({
+        id: String(x._id), title: x.title, detail: x.content,
+        createdAt: x.createdAt, read: x.read === true
+      }));
+  }
+}
+
+export async function load({ token }) {
+  const user = profile(await request("/auth/me", token));
+  const data = { user, demo: false, issues: {} };
+  await Promise.all(Object.entries(paths).map(async ([name, path]) => {
+    try {
+      data[name] = normalize(name, await request(path, token));
+    } catch (e) {
+      if (e.status === 401) throw e;
+      data[name] = [];
+      data.issues[name] = "Chargement impossible. Réessayez.";
+    }
+  }));
+  return data;
+}
+
+export async function setRead(token, id, read) {
+  if (!/^[0-9a-f]{24}$/i.test(id)) throw Error("Notification non valide.");
+  const item = await request("/notifications/" + id + "/read", token, { read }, "PATCH");
+  if (item._id !== id || item.read !== read) throw Error("Modification non confirmée.");
 }

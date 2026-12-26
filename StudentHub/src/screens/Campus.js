@@ -70,13 +70,23 @@ function Hero({ caption, children, detail }) {
 }
 const stamp = (d) =>
   d ? dateText(new Date(d.length === 10 ? d + "T12:00:00" : d)) : "";
+const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+function matches(data, course, day) {
+  return data.demo === false
+    ? course.weekday === weekdays[day.getDay()]
+    : course.date === key(day);
+}
 export function Home({ data: d, go, now }) {
-  const next = d.timetable
+  const upcoming = d.demo === false
+    ? Array.from({length: 8}, (_, i) => shift(now, i)).flatMap(day =>
+        d.timetable.filter(c => matches(d, c, day)).map(c => ({...c, date: key(day)})))
+    : d.timetable;
+  const next = upcoming
     .filter((c) => new Date(c.date + "T" + c.end) > now)
     .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0];
   const today = next?.date === key(now);
   const current = today && new Date(next.date + "T" + next.start) <= now;
-  const n = d.absences.filter((a) => !a.justified).length;
+  const n = d.absences.filter((a) => a.justified === false).length;
   return (
     <>
       <T color={muted}>
@@ -115,13 +125,13 @@ export function Home({ data: d, go, now }) {
       ) : (
         <Empty message={d.issues?.timetable || "Aucun cours à venir."} />
       )}
-      <Title>Mon semestre</Title>
+      <Title>Mon espace</Title>
       <Card>
         {[
           [
             "Notes",
             "bar-chart-2",
-            d.grades.length ? mean(d.grades) + " / 20" : "—",
+            d.issues?.grades ? "—" : d.demo === false ? d.grades.length + (d.grades.length === 1 ? " note" : " notes") : d.grades.length ? mean(d.grades) + " / 20" : "—",
           ],
           [
             "Absences",
@@ -166,7 +176,7 @@ export function Planning({ data, initial, now }) {
   const [day, set] = useState(initial ? new Date(initial + "T12:00:00") : now);
   const monday = shift(day, -((day.getDay() + 6) % 7));
   const rows = data.timetable
-    .filter((c) => c.date === key(day))
+    .filter((c) => matches(data, c, day))
     .sort((a, b) => a.start.localeCompare(b.start));
   return (
     <>
@@ -217,7 +227,7 @@ export function Planning({ data, initial, now }) {
                   width: 5,
                   height: 5,
                   borderRadius: 3,
-                  backgroundColor: data.timetable.some((c) => c.date === key(x))
+                  backgroundColor: data.timetable.some((c) => matches(data, c, x))
                     ? active
                       ? mint
                       : green
@@ -259,7 +269,7 @@ export function Planning({ data, initial, now }) {
               <T b size={18}>
                 {c.subject}
               </T>
-              <T color={muted}>{c.teacher}</T>
+              <T color={muted}>{c.teacher || "Enseignant non renseigné"}</T>
             </Card>
           </Row>
         ))}
@@ -269,6 +279,28 @@ export function Planning({ data, initial, now }) {
 }
 export function Grades({ data }) {
   const [value, set] = useState("Tous");
+  if (data.demo === false) {
+    const count = data.grades.length;
+    return (
+      <Enter style={{gap: 12}}>
+        <Hero caption="RÉSULTATS ACADÉMIQUES" detail="Évaluations disponibles">
+          {count + (count === 1 ? " note" : " notes")}
+        </Hero>
+        {!count && <Empty message="Aucune note publiée." />}
+        {data.grades.map(x => (
+          <Card key={x.id}>
+            <Row>
+              <T b style={{flex: 1}}>{x.subject}</T>
+              <T b size={19}>{x.score == null ? "—" : String(x.score).replace(".", ",")}</T>
+            </Row>
+            <T color={muted} size={13}>
+              {[x.evaluationType, stamp(x.date), x.academicYear].filter(Boolean).join(" · ")}
+            </T>
+          </Card>
+        ))}
+      </Enter>
+    );
+  }
   const list = data.grades.filter(
     (x) => value === "Tous" || x.semester === value,
   );
@@ -321,30 +353,33 @@ export function Absences({ data }) {
   const list = data.absences.filter(
     (x) => value === "Toutes" || x.justified === (value === "Justifiées"),
   );
+  const known = list.filter(x => Number.isFinite(x.minutes));
+  const total = known.reduce((sum, x) => sum + x.minutes, 0);
+  const missing = list.length - known.length;
   return (
     <>
-      <Hero caption="ABSENCES" detail="Durée cumulée de la sélection">
-        {list.reduce((sum, x) => sum + x.minutes, 0) / 60} h
+      <Hero caption="MES ABSENCES" detail={missing
+        ? "Durées connues uniquement · " + missing + " sans durée"
+        : "Durée cumulée de la sélection"}>
+        {missing && !known.length ? "—" : Math.floor(total / 60) + " h" +
+          (total % 60 ? " " + (total % 60) + " min" : "")}
       </Hero>
-      <Choices
-        items={["Toutes", "À justifier", "Justifiées"]}
-        value={value}
-        set={set}
-      />
-      {!list.length && <Empty message="Aucune absence dans cette catégorie." />}
-      {list.map((x, i) => (
-        <Card key={i}>
-          <T b size={17}>
-            {x.subject}
-          </T>
-          <T color={muted}>
-            {stamp(x.date)} · {x.minutes} min
-          </T>
-          <T b color={x.justified ? green : "#A64424"}>
-            {x.justified ? "Justifiée" : "À justifier"}
-          </T>
-        </Card>
-      ))}
+      <Choices items={["Toutes", "À justifier", "Justifiées"]} value={value} set={set} />
+      <Enter key={value} style={{gap: 12}}>
+        {!list.length && <Empty message="Aucune absence dans cette catégorie." />}
+        {list.map((x,i) => (
+          <Card key={x.id ?? i}>
+            <T b size={17}>{x.subject}</T>
+            <T color={muted}>
+              {stamp(x.date) || "Date inconnue"} · {x.minutes == null ? "Durée inconnue" : x.minutes + " min"}
+            </T>
+            <T b color={x.justified == null ? muted : x.justified ? green : "#A64424"}>
+              {x.justified == null ? "Statut non renseigné" : x.justified ? "Justifiée" : "À justifier"}
+            </T>
+            {x.justification ? <T color={muted} size={13}>Motif : {x.justification}</T> : null}
+          </Card>
+        ))}
+      </Enter>
     </>
   );
 }
@@ -352,7 +387,7 @@ function Article({ item, compact = false }) {
   return (
     <Card>
       <T color={green} size={13} b>
-        {item.author || "Campus"} · {stamp(item.createdAt)}
+        {item.author || "StudyHub"} · {stamp(item.createdAt)}
       </T>
       <T b size={18}>
         {item.title}
@@ -379,50 +414,55 @@ export function News({ data }) {
           clearButtonMode="while-editing"
         />
       </Row>
+      <T color={muted} size={13}>
+        {rows.length + (rows.length === 1 ? " annonce" : " annonces")}
+      </T>
       {rows.map((a) => (
         <Article key={a.id} item={a} />
       ))}
       {!rows.length && (
         <Empty
-          message={q ? "Aucun résultat." : "Aucune annonce pour le moment."}
+          message={q.trim() ? "Aucun résultat." : "Aucune annonce pour le moment."}
         />
       )}
     </>
   );
 }
-export function Alerts({ data, read, mark, go }) {
-  const ids = data.notifications.map((x) => x.id);
+export function Alerts({ data, read, mark, go, notice, saving }) {
+  const unread = data.notifications.filter(x => !read.includes(x.id));
+  if (!data.notifications.length) return <Empty message="Aucune notification." />;
   return (
     <>
-      {!ids.length ? (
-        <Empty message="Aucune notification." />
-      ) : (
-        <Button light onPress={() => mark(ids)}>
-          Tout marquer comme lu
+      {notice ? <Empty message={notice} /> : null}
+      {unread.length > 0 && (
+        <Button light disabled={saving} onPress={() => mark(unread.map(x => x.id))}>
+          {saving ? "Mise à jour…" : "Tout marquer comme lu"}
         </Button>
       )}
-      {data.notifications.map((x) => (
-        <Tap
-          key={x.id}
-          onPress={() => {
-            mark([...new Set([...read, x.id])]);
-            if (
-              ["Notes", "Absences", "Planning", "Annonces"].includes(x.target)
-            )
-              go(x.target);
-          }}
-        >
-          <Card>
-            <Row>
-              <I n={read.includes(x.id) ? "check-circle" : "bell"} c={green} />
-              <T style={{ flex: 1 }} b={!read.includes(x.id)}>
-                {x.title}
-              </T>
+      {data.notifications.map(x => {
+        const seen = read.includes(x.id);
+        return (
+          <Card key={x.id}>
+            <Tap disabled={saving} onPress={() => {
+              if (!seen) mark([x.id]);
+              if (data.demo !== false && ["Notes","Absences","Planning","Annonces"].includes(x.target))
+                go(x.target);
+            }}>
+              <Row>
+                <I n={seen ? "check-circle" : "bell"} c={green} />
+                <T style={{flex: 1}} b={!seen}>{x.title}</T>
+              </Row>
+              <T style={{marginTop: 8}} color={muted}>{x.detail}</T>
+            </Tap>
+            <Row style={s.spread}>
+              <T size={13} color={muted}>{stamp(x.createdAt)}</T>
+              <Tap disabled={saving} onPress={() => mark([x.id], !seen)} style={{paddingVertical: 9}}>
+                <T color={green} size={13} b>{seen ? "Marquer comme non lue" : "Marquer comme lue"}</T>
+              </Tap>
             </Row>
-            <T color={muted}>{x.detail}</T>
           </Card>
-        </Tap>
-      ))}
+        );
+      })}
     </>
   );
 }
@@ -439,7 +479,7 @@ export function Profile({ data: { user: u }, logout }) {
         {[
           ["Matricule", u.code],
           ["Adresse e-mail", u.email],
-          ["Groupe", u.group],
+          u.group ? ["Groupe", u.group] : ["Année universitaire", u.academicYear],
         ].map(([k, v]) => (
           <View key={k} style={{ gap: 5, paddingVertical: 6 }}>
             <T size={13} color={muted}>

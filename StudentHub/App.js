@@ -36,7 +36,8 @@ import {
   Profile,
   Alerts,
 } from "./src/screens/Campus";
-import { demo, load } from "./src/services/data";
+import { saveToken, getToken, clearToken } from "./src/services/session";
+import { demo, load, setRead } from "./src/services/data";
 const pages = {
   Accueil: Home,
   Planning,
@@ -62,10 +63,12 @@ const fields = {
 };
 function Portal({ session, logout }) {
   const [route, R] = useState({
-      name: session.publicOnly ? "Annonces" : "Accueil",
+      name: "Accueil",
     }),
     [data, D] = useState(() => (session.demo ? demo() : null)),
-    [read, mark] = useState([]),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [saving, setSaving] = useState(false),
     [busy, B] = useState(false),
     [now, N] = useState(new Date());
   const { name, initial } = route,
@@ -73,7 +76,46 @@ function Portal({ session, logout }) {
     issue = data?.issues?.[fields[name]];
   const go = (name, initial) => R({ name, initial });
   const request = useRef(0);
+  const writing = useRef(false);
+  const read = (data?.notifications || []).filter(x => x.read).map(x => x.id);
+  async function mark(ids, value = true) {
+    if (writing.current || busy) return;
+    setNotice("");
+    writing.current = true;
+    setSaving(true);
+    const version = request.current;
+    let failed = 0;
+    try {
+      for (const id of ids) {
+        if (version !== request.current) break;
+        try {
+          if (!session.demo) await setRead(session.token, id, value);
+          if (version !== request.current) break;
+          D(prev => prev && ({
+            ...prev,
+            notifications: prev.notifications.map(x =>
+              x.id === id ? { ...x, read: value } : x)
+          }));
+        } catch (e) {
+          if (version !== request.current) break;
+          if (e.status === 401) {
+            D(null);
+            await logout();
+            return;
+          }
+          failed++;
+        }
+      }
+      if (failed) setNotice("Certaines modifications ont échoué. Réessayez.");
+    } finally {
+      writing.current = false;
+      setSaving(false);
+    }
+  }
   async function refresh() {
+    if (writing.current) return;
+    setError("");
+    setNotice("");
     if (session.demo) {
       N(new Date());
       return;
@@ -83,6 +125,14 @@ function Portal({ session, logout }) {
     try {
       const d = await load(session);
       if (request.current === id) D(d);
+    } catch (e) {
+      if (request.current !== id) return;
+      if (e.status === 401) {
+        D(null);
+        await logout();
+        return;
+      }
+      setError(e.message || "Chargement impossible.");
     } finally {
       if (request.current === id) B(false);
     }
@@ -97,10 +147,6 @@ function Portal({ session, logout }) {
   }, []);
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (session.publicOnly) {
-        logout();
-        return true;
-      }
       if (name === "Accueil") return false;
       go("Accueil");
       return true;
@@ -117,7 +163,7 @@ function Portal({ session, logout }) {
         ) : (
           <Tap
             label="Retour"
-            onPress={() => (session.publicOnly ? logout() : go("Accueil"))}
+            onPress={() => (go("Accueil"))}
             style={s.icon}
           >
             <I n="arrow-left" />
@@ -135,7 +181,7 @@ function Portal({ session, logout }) {
             <I n="refresh-cw" size={17} />
           </Tap>
         )}
-        {!session.publicOnly && name !== "Notifications" && (
+        {name !== "Notifications" && (
           <Tap
             label={"Notifications, " + count + " non lues"}
             style={s.icon}
@@ -158,7 +204,13 @@ function Portal({ session, logout }) {
           </Tap>
         )}
       </Row>
-      {!data ? (
+      {error ? (
+        <View style={{ flex: 1, padding: 20, justifyContent: "center", gap: 14 }}>
+          <Empty message={error} />
+          <Button light onPress={refresh}>Réessayer</Button>
+          <Button onPress={logout}>Se déconnecter</Button>
+        </View>
+      ) : !data ? (
         <View style={{ flex: 1, justifyContent: "center" }}>
           <ActivityIndicator color={green} />
         </View>
@@ -188,12 +240,12 @@ function Portal({ session, logout }) {
                 </Button>
               </>
             ) : (
-              <Screen {...{ data, initial, now, go, mark, read, logout }} />
+              <Screen {...{ data, initial, now, go, mark, read, logout, notice, saving: saving || busy }} />
             )}
           </ScrollView>
         </Enter>
       )}
-      {!session.publicOnly && (
+      {data && !error && (
         <Row
           style={{
             backgroundColor: "white",
@@ -228,17 +280,61 @@ function Portal({ session, logout }) {
   );
 }
 export default function App() {
-  const [session, set] = useState(null),
-    motion = useMotion();
+  const [session, set] = useState(null);
+  const [restoring, setRestoring] = useState(true);
+  const [problem, setProblem] = useState("");
+  const motion = useMotion();
+
+  useEffect(() => {
+    let active = true;
+    getToken().then(token => {
+      if (active && token) set({ token });
+    }).catch(() => {
+      if (active) setProblem("Lecture de la session impossible.");
+    }).finally(() => {
+      if (active) setRestoring(false);
+    });
+    return () => { active = false; };
+  }, []);
+
+  async function start(next) {
+    if (!next.demo) {
+      try { await saveToken(next.token); }
+      catch { throw Error("Enregistrement de la session impossible."); }
+    }
+    setProblem("");
+    set(next);
+  }
+  async function logout() {
+    set(null);
+    setRestoring(true);
+    try {
+      await clearToken();
+      setProblem("");
+    } catch {
+      setProblem("Suppression du jeton impossible. Réessayez avant de fermer.");
+    } finally {
+      setRestoring(false);
+    }
+  }
   return (
     <SafeAreaProvider>
       <Motion.Provider value={motion}>
         <SafeAreaView style={{ backgroundColor: paper, flex: 1 }}>
           <StatusBar style="dark" />
-          {session ? (
-            <Portal session={session} logout={() => set(null)} />
+          {restoring ? (
+            <View style={{ flex: 1, justifyContent: "center" }}>
+              <ActivityIndicator color={green} />
+            </View>
+          ) : problem ? (
+            <View style={{ flex: 1, padding: 22, gap: 14, justifyContent: "center" }}>
+              <Empty message={problem} />
+              <Button onPress={logout}>Effacer la session locale</Button>
+            </View>
+          ) : session ? (
+            <Portal session={session} logout={logout} />
           ) : (
-            <LoginScreen start={set} />
+            <LoginScreen start={start} />
           )}
         </SafeAreaView>
       </Motion.Provider>

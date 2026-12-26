@@ -19,14 +19,13 @@ import {
   mint,
   muted,
 } from "../components/ui";
-import { login, base, loginPath } from "../services/data";
+import { login, available } from "../services/data";
 export default function LoginScreen({ start }) {
   const [email, E] = useState(""),
     [pass, P] = useState(""),
     [visible, V] = useState(false),
     [error, err] = useState(""),
     [busy, B] = useState(false);
-  const available = !!(base && loginPath);
   async function submit() {
     if (busy) return;
     if (!/^\S+@\S+\.\S+$/.test(email.trim()) || !pass) {
@@ -36,7 +35,7 @@ export default function LoginScreen({ start }) {
     B(true);
     err("");
     try {
-      start(await login(email.trim(), pass));
+      await start(await login(email.trim(), pass));
     } catch (e) {
       err(e.message);
       B(false);
@@ -128,23 +127,12 @@ export default function LoginScreen({ start }) {
         </Button>
         {!available && (
           <T size={13} color={muted}>
-            Connexion étudiante en attente de la configuration de l’API.
+            La connexion étudiante nécessite une API HTTPS. La démo reste disponible.
           </T>
         )}
         <Button light disabled={busy} onPress={() => start({ demo: true })}>
           Explorer la démo
         </Button>
-        {base ? (
-          <Tap
-            disabled={busy}
-            style={{ alignItems: "center", padding: 10 }}
-            onPress={() => start({ publicOnly: true, user: {} })}
-          >
-            <T color={green} b>
-              Consulter les annonces du serveur
-            </T>
-          </Tap>
-        ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );
